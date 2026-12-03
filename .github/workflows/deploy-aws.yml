@@ -1,0 +1,42 @@
+name: Controlled AWS EC2 Deployment (Manual Only)
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_ref:
+        description: "Verified Git commit SHA or tag to deploy"
+        required: true
+        default: "main"
+
+permissions:
+  contents: read
+
+jobs:
+  verify-ci-prereqs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.deploy_ref }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: backend/requirements.txt
+      - run: |
+          pip install -r backend/requirements.txt
+          AI_PROVIDER=mock python -m pytest backend/tests/test_phase12_reliability.py backend/tests/test_phase13_mock_ai_and_config.py -v
+
+  deploy-to-ec2:
+    needs: [verify-ci-prereqs]
+    runs-on: ubuntu-latest
+    environment: aws-ec2-prod
+    timeout-minutes: 15
+    # Disabled by default; do not open SSH port 22 to 0.0.0.0/0 for GitHub runners.
+    # Prefer manual SSH from your restricted admin IP or AWS SSM Run Command.
+    if: ${{ vars.AWS_DEPLOY_ENABLED == 'true' }}
+    steps:
+      - name: Deploy via AWS SSM or Approved Bastion
+        run: |
+          echo "Configure AWS OIDC + SSM SendCommand (aws ssm send-command) if enabling automated EC2 deploys."

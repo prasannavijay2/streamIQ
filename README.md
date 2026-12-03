@@ -320,5 +320,5 @@ StreamIQ/
 
 - **Branching Strategy:** `main` (stable deployment branch), `develop` (ongoing integration), and short-lived feature/fix branches (e.g., `feature/cloud-deployment`, `feature/user-authentication`, `fix/websocket-reconnection`).
 - **Security Considerations:** Never commit `.env`, API keys, or database passwords. Production deployment requires authentication, TLS/WSS termination, external secret management, and network firewalling.
-- **Phase 15 (Upcoming):** Cloud Deployment — container registry & cloud infrastructure deployment.
+- **Phase 15 (AWS EC2 Deployment):** See [AWS EC2 Deployment Guide](docs/aws-deployment.md), `docker-compose.prod.yml`, and `.env.production.example`.
 - **Phase 16 (Upcoming):** Manager Documentation & Presentation — executive walkthrough and demo guide.

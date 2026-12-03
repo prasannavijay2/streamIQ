@@ -31,10 +31,11 @@ htmlcov/
 .mypy_cache/
 .ruff_cache/
 
-# Environment variables (keep .env.example trackable)
+# Environment variables (keep .env.example and .env.production.example trackable)
 .env
 .env.*
 !.env.example
+!.env.production.example
 
 # Node.js & Frontend build outputs
 node_modules/

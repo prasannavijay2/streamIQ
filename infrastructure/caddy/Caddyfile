@@ -1,0 +1,20 @@
+{
+	email {$ACME_EMAIL:admin@streamiq.local}
+}
+
+{$SITE_ADDRESS::80} {
+	encode gzip
+
+	# Protect all frontend, REST, and WebSocket routes with Basic Auth
+	basic_auth /* {
+		{$STREAMIQ_AUTH_USER:admin} {$STREAMIQ_AUTH_PASSWORD_HASH}
+	}
+
+	# Proxy all traffic (SPA, /api/*, /ws/*, /health) to internal Nginx frontend container
+	reverse_proxy frontend:8080 {
+		header_up Host {http.request.host}
+		header_up X-Real-IP {http.request.remote.host}
+		header_up X-Forwarded-For {http.request.remote.host}
+		header_up X-Forwarded-Proto {http.request.scheme}
+	}
+}
