@@ -1,0 +1,76 @@
+groups:
+  - name: streamiq_reliability_alerts
+    rules:
+      - alert: StreamIQServiceTargetDown
+        expr: up{job=~"streamiq-.*"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "StreamIQ scrape target {{ $labels.job }} is unreachable"
+          description: "Prometheus has failed to scrape {{ $labels.job }} ({{ $labels.instance }}) for 1 minute."
+
+      - alert: StreamIQSustainedHighConsumerLag
+        expr: streamiq_kafka_consumer_group_total_lag > 100
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High Kafka consumer lag for {{ $labels.group }}"
+          description: "Consumer group {{ $labels.group }} lag has exceeded 100 messages for 2 minutes."
+
+      - alert: StreamIQElevatedAIFailureRate
+        expr: |
+          (
+            sum(rate(streamiq_ai_processing_total{outcome!="success"}[5m]))
+            /
+            clamp_min(sum(rate(streamiq_ai_processing_total[5m])), 0.001)
+          ) > 0.2
+          and sum(rate(streamiq_ai_processing_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated AI processing failure rate (>20%)"
+          description: "AI failure rate has exceeded 20% over 5m with active traffic."
+
+      - alert: StreamIQCircuitBreakerOpen
+        expr: streamiq_circuit_breaker_state == 2
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Groq circuit breaker OPEN on {{ $labels.service }}"
+          description: "Process-local circuit breaker on {{ $labels.service }} has been OPEN for 1 minute."
+
+      - alert: StreamIQIncreasingDLQRate
+        expr: sum(increase(streamiq_dlq_published_total[5m])) >= 5
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Increasing DLQ publication count"
+          description: "At least 5 events were routed to feedback-dlq in the last 5 minutes."
+
+      - alert: StreamIQHighAIProcessingLatency
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum(rate(streamiq_ai_inference_duration_seconds_bucket[5m])) by (le)
+          ) > 10
+          and sum(rate(streamiq_ai_inference_duration_seconds_count[5m])) > 0.01
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "High AI inference P95 latency (>10s)"
+          description: "P95 Groq inference latency has exceeded 10 seconds for 2 minutes."
+
+      - alert: StreamIQStorageProcessingFailures
+        expr: sum(increase(streamiq_db_inserts_total{outcome="failure"}[5m])) >= 3
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "PostgreSQL storage write failures detected"
+          description: "At least 3 PostgreSQL write failures occurred in the last 5 minutes."

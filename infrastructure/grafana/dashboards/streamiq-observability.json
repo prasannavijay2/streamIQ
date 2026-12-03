@@ -1,0 +1,143 @@
+{
+  "uid": "streamiq-observability",
+  "title": "StreamIQ Observability & Reliability",
+  "tags": ["streamiq", "kafka", "groq", "prometheus"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "15s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Service Availability (up)",
+      "gridPos": { "x": 0, "y": 0, "w": 8, "h": 4 },
+      "targets": [{ "expr": "up{job=~\"streamiq-.*\"}", "legendFormat": "{{job}}" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "DOWN", "color": "red" }, "1": { "text": "UP", "color": "green" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "Circuit Breaker State",
+      "gridPos": { "x": 8, "y": 0, "w": 8, "h": 4 },
+      "targets": [{ "expr": "streamiq_circuit_breaker_state", "legendFormat": "{{service}}" }],
+      "options": { "reduceOptions": { "calcs": ["lastNotNull"] }, "colorMode": "background" },
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "Unavailable",
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "CLOSED", "color": "green" }, "1": { "text": "HALF_OPEN", "color": "yellow" }, "2": { "text": "OPEN", "color": "red" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "WebSocket Active Connections",
+      "gridPos": { "x": 16, "y": 0, "w": 4, "h": 4 },
+      "targets": [{ "expr": "streamiq_websocket_connections_active", "legendFormat": "active" }],
+      "fieldConfig": { "defaults": { "noValue": "Unavailable" } }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "Worker Uptime (s)",
+      "gridPos": { "x": 20, "y": 0, "w": 4, "h": 4 },
+      "targets": [{ "expr": "streamiq_worker_uptime_seconds", "legendFormat": "{{service}}" }],
+      "fieldConfig": { "defaults": { "noValue": "Unavailable", "unit": "s" } }
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "AI Processing Throughput (events/s)",
+      "gridPos": { "x": 0, "y": 4, "w": 12, "h": 7 },
+      "targets": [
+        { "expr": "sum by (outcome) (rate(streamiq_ai_processing_total[1m]))", "legendFormat": "{{outcome}}" }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "AI Failure Rate & Retry Rate",
+      "gridPos": { "x": 12, "y": 4, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "expr": "sum(rate(streamiq_ai_processing_total{outcome!=\"success\"}[5m])) / clamp_min(sum(rate(streamiq_ai_processing_total[5m])), 0.001)",
+          "legendFormat": "failure_ratio"
+        },
+        {
+          "expr": "sum(rate(streamiq_ai_retries_total[5m]))",
+          "legendFormat": "retries/s"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "timeseries",
+      "title": "AI Inference Latency P50 / P95 / P99 (s)",
+      "gridPos": { "x": 0, "y": 11, "w": 12, "h": 7 },
+      "targets": [
+        { "expr": "histogram_quantile(0.50, sum(rate(streamiq_ai_inference_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P50" },
+        { "expr": "histogram_quantile(0.95, sum(rate(streamiq_ai_inference_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P95" },
+        { "expr": "histogram_quantile(0.99, sum(rate(streamiq_ai_inference_duration_seconds_bucket[5m])) by (le))", "legendFormat": "P99" }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "AI Token Usage Rate (tokens/s)",
+      "gridPos": { "x": 12, "y": 11, "w": 12, "h": 7 },
+      "targets": [
+        { "expr": "sum by (token_type) (rate(streamiq_ai_tokens_total[5m]))", "legendFormat": "{{token_type}}" }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Kafka Consumer Lag by Group & Partition",
+      "gridPos": { "x": 0, "y": 18, "w": 12, "h": 7 },
+      "targets": [
+        { "expr": "streamiq_kafka_consumer_lag", "legendFormat": "{{group}} {{topic}}[{{partition}}]" }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "DLQ Publication Rate (events/s)",
+      "gridPos": { "x": 12, "y": 18, "w": 12, "h": 7 },
+      "targets": [
+        { "expr": "sum by (stage, error_code) (rate(streamiq_dlq_published_total[5m]))", "legendFormat": "{{stage}}:{{error_code}}" }
+      ]
+    },
+    {
+      "id": 11,
+      "type": "timeseries",
+      "title": "PostgreSQL Insert Throughput & Duplicates",
+      "gridPos": { "x": 0, "y": 25, "w": 12, "h": 7 },
+      "targets": [
+        { "expr": "sum by (outcome) (rate(streamiq_db_inserts_total[1m]))", "legendFormat": "{{outcome}}" }
+      ]
+    },
+    {
+      "id": 12,
+      "type": "timeseries",
+      "title": "HTTP API 5xx Error Rate",
+      "gridPos": { "x": 12, "y": 25, "w": 12, "h": 7 },
+      "targets": [
+        {
+          "expr": "sum(rate(streamiq_http_requests_total{status_code=~\"5..\"}[5m])) / clamp_min(sum(rate(streamiq_http_requests_total[5m])), 0.001)",
+          "legendFormat": "http_5xx_ratio"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>StreamIQ — WebSocket Test Client (Dev Only)</title>
+    <style>
+      body { font-family: system-ui, -apple-system, sans-serif; background: #0f172a; color: #e2e8f0; margin: 0; padding: 1.5rem; }
+      h1 { margin-top: 0; font-size: 1.4rem; }
+      .row { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1rem; }
+      input, select, button { padding: 0.45rem 0.75rem; border-radius: 6px; border: 1px solid #334155; background: #1e293b; color: #f8fafc; }
+      button { cursor: pointer; background: #0284c7; border-color: #0284c7; font-weight: 600; }
+      button.secondary { background: #334155; border-color: #475569; }
+      button.danger { background: #dc2626; border-color: #dc2626; }
+      .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 1rem; }
+      .panel { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 1rem; }
+      .panel h2 { font-size: 1rem; margin-top: 0; color: #38bdf8; }
+      .feed { max-height: 280px; overflow-y: auto; display: flex; flex-direction: column; gap: 0.5rem; }
+      .item { background: #0f172a; border: 1px solid #334155; border-radius: 6px; padding: 0.5rem; font-size: 0.85rem; white-space: pre-wrap; word-break: break-word; }
+      .alert { border-color: #ef4444; background: rgba(239, 68, 68, 0.1); }
+      .badge { display: inline-block; padding: 0.2rem 0.6rem; border-radius: 9999px; font-size: 0.8rem; background: #334155; }
+    </style>
+  </head>
+  <body>
+    <h1>StreamIQ — Real-Time WebSocket Test Client (Dev Only)</h1>
+    <div class="row">
+      <input id="wsUrl" type="text" size="40" value="ws://127.0.0.1:8000/ws/feedback" />
+      <button id="connectBtn">Connect</button>
+      <button id="disconnectBtn" class="danger">Disconnect</button>
+      <button id="reconnectBtn" class="secondary">Reconnect</button>
+      <button id="pingBtn" class="secondary">Ping</button>
+      <button id="clearBtn" class="secondary">Clear Display</button>
+      <span id="statusBadge" class="badge">Disconnected</span>
+      <span class="badge">Messages: <span id="msgCount">0</span></span>
+    </div>
+
+    <div class="row">
+      <label>Sentiment:
+        <select id="sentimentFilter">
+          <option value="">All</option>
+          <option value="positive">positive</option>
+          <option value="negative">negative</option>
+          <option value="neutral">neutral</option>
+          <option value="mixed">mixed</option>
+        </select>
+      </label>
+      <label>Priority:
+        <select id="priorityFilter">
+          <option value="">All</option>
+          <option value="low">low</option>
+          <option value="medium">medium</option>
+          <option value="high">high</option>
+          <option value="critical">critical</option>
+        </select>
+      </label>
+      <button id="applyFilterBtn">Apply Filter</button>
+      <button id="clearFilterBtn" class="secondary">Clear Filter</button>
+    </div>
+
+    <div class="grid">
+      <div class="panel"><h2>Live Feedback Feed</h2><div id="feedbackFeed" class="feed"></div></div>
+      <div class="panel"><h2>Critical Alerts</h2><div id="alertFeed" class="feed"></div></div>
+      <div class="panel"><h2>Raw JSON Messages</h2><div id="rawFeed" class="feed"></div></div>
+      <div class="panel"><h2>Connection &amp; Error Logs</h2><div id="logFeed" class="feed"></div></div>
+    </div>
+
+    <script>
+      const MAX_ITEMS = 50;
+      let socket = null;
+      let msgCount = 0;
+
+      const el = (id) => document.getElementById(id);
+      function appendSafe(containerId, text, extraClass) {
+        const container = el(containerId);
+        const div = document.createElement("div");
+        div.className = extraClass ? `item ${extraClass}` : "item";
+        div.textContent = text;
+        container.prepend(div);
+        while (container.children.length > MAX_ITEMS) {
+          container.removeChild(container.lastChild);
+        }
+      }
+
+      function setStatus(text) {
+        el("statusBadge").textContent = text;
+      }
+
+      function connect() {
+        if (socket && socket.readyState === WebSocket.OPEN) return;
+        const url = el("wsUrl").value.trim();
+        socket = new WebSocket(url);
+        setStatus("Connecting...");
+        appendSafe("logFeed", `Connecting to ${url}`);
+
+        socket.onopen = () => {
+          setStatus("Connected");
+          appendSafe("logFeed", "WebSocket connection opened.");
+        };
+
+        socket.onmessage = (evt) => {
+          msgCount += 1;
+          el("msgCount").textContent = String(msgCount);
+          appendSafe("rawFeed", evt.data);
+
+          let msg;
+          try {
+            msg = JSON.parse(evt.data);
+          } catch {
+            appendSafe("logFeed", "Received non-JSON message.");
+            return;
+          }
+
+          if (msg.type === "heartbeat") {
+            socket.send(JSON.stringify({ type: "heartbeat_ack" }));
+            appendSafe("logFeed", `Heartbeat received & acknowledged (${msg.timestamp})`);
+          } else if (msg.type === "feedback_analyzed") {
+            const ev = msg.data.event;
+            appendSafe(
+              "feedbackFeed",
+              `[${ev.analysis.sentiment}/${ev.analysis.priority}] (${ev.source}) ${ev.feedback}\nSummary: ${ev.analysis.summary}`
+            );
+          } else if (msg.type === "critical_alert") {
+            const a = msg.data;
+            appendSafe(
+              "alertFeed",
+              `ALERT [${a.priority}] ${a.category} -> ${a.department}\n${a.summary}\nAction: ${a.recommended_action}`,
+              "alert"
+            );
+          } else {
+            appendSafe("logFeed", `Event ${msg.type}: ${JSON.stringify(msg.data)}`);
+          }
+        };
+
+        socket.onclose = (evt) => {
+          setStatus(`Closed (${evt.code})`);
+          appendSafe("logFeed", `Closed code=${evt.code} reason=${evt.reason || "none"}`);
+        };
+
+        socket.onerror = () => {
+          appendSafe("logFeed", "WebSocket error occurred.");
+        };
+      }
+
+      el("connectBtn").onclick = connect;
+      el("disconnectBtn").onclick = () => { if (socket) socket.close(1000, "User disconnect"); };
+      el("reconnectBtn").onclick = () => { if (socket) socket.close(1000, "Reconnect"); setTimeout(connect, 250); };
+      el("pingBtn").onclick = () => { if (socket && socket.readyState === WebSocket.OPEN) socket.send(JSON.stringify({ type: "ping" })); };
+      el("clearBtn").onclick = () => {
+        ["feedbackFeed", "alertFeed", "rawFeed", "logFeed"].forEach((id) => { el(id).textContent = ""; });
+        msgCount = 0;
+        el("msgCount").textContent = "0";
+      };
+      el("applyFilterBtn").onclick = () => {
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        const filters = {};
+        if (el("sentimentFilter").value) filters.sentiments = [el("sentimentFilter").value];
+        if (el("priorityFilter").value) filters.priorities = [el("priorityFilter").value];
+        socket.send(JSON.stringify({ type: "subscribe", filters }));
+      };
+      el("clearFilterBtn").onclick = () => {
+        el("sentimentFilter").value = "";
+        el("priorityFilter").value = "";
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: "clear_subscription" }));
+        }
+      };
+    </script>
+  </body>
+</html>
